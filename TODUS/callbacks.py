@@ -138,7 +138,7 @@ def register_callbacks(app):
             if admin_flag:
                 await _safe_answer(
                     callback,
-                    "👑 **Administrador**\n• Cuota: ∞ (Ilimitada)",
+                    "👑 Administrador\n• Cuota: ∞ (Ilimitada)",
                     show_alert=True)
                 return
             plan = get_user_plan(user_id)
@@ -149,21 +149,21 @@ def register_callbacks(app):
                 remaining = plan["expires_at"] - datetime.now()
                 total_bytes = get_plan_total_bytes(user_id)
                 texto = (
-                    f"📊 **Mi cuota (plan activo)**\n\n"
-                    f"• **Plan:** {plan['label']}\n"
-                    f"• **Tipo:** {'diaria' if plan['period'] == 'd' else 'total'}\n"
-                    f"• **Máximo diario:** {format_size(effective)}\n"
-                    f"• **Usado hoy:** {format_size(used)} / {format_size(effective)} ({porcentaje:.1f}%)\n"
-                    f"• **Cuota total del plan:** {format_size(total_bytes)}\n"
-                    f"• **Inicio:** {plan['started_at'].strftime('%Y-%m-%d %H:%M')}\n"
-                    f"• **Expira:** {plan['expires_at'].strftime('%Y-%m-%d %H:%M')}\n"
-                    f"• **Restante:** {format_remaining(remaining)}\n\n"
+                    f"📊 Mi cuota (plan activo)\n\n"
+                    f"• Plan: {plan['label']}\n"
+                    f"• Tipo: {'diaria' if plan['period'] == 'd' else 'total'}\n"
+                    f"• Máximo diario: {format_size(effective)}\n"
+                    f"• Usado hoy: {format_size(used)} / {format_size(effective)} ({porcentaje:.1f}%)\n"
+                    f"• Cuota total del plan: {format_size(total_bytes)}\n"
+                    f"• Inicio: {plan['started_at'].strftime('%Y-%m-%d %H:%M')}\n"
+                    f"• Expira: {plan['expires_at'].strftime('%Y-%m-%d %H:%M')}\n"
+                    f"• Restante: {format_remaining(remaining)}\n\n"
                     f"_La cuota diaria se renueva cada día a las 00:00._")
             else:
                 texto = (
-                    f"📊 **Mi cuota (plan gratis)**\n\n"
-                    f"• **Máximo diario:** {format_size(effective)}\n"
-                    f"• **Usado hoy:** {format_size(used)} / {format_size(effective)} ({porcentaje:.1f}%)\n\n"
+                    f"📊 Mi cuota (plan gratis)\n\n"
+                    f"• Máximo diario: {format_size(effective)}\n"
+                    f"• Usado hoy: {format_size(used)} / {format_size(effective)} ({porcentaje:.1f}%)\n\n"
                     f"_Contacta a un administrador para solicitar un plan._")
             if len(texto) <= 190:
                 await _safe_answer(callback, texto, show_alert=True)
@@ -196,13 +196,13 @@ def register_callbacks(app):
             stats = get_bot_stats()
 
             if cloud_ok:
-                resumen = (f"📡 **Estado**\n\n"
+                resumen = (f"📡 Estado\n\n"
                            f"🌐 Host: `{todus.default_host}`\n"
                            f"☁️ S3: ✅ ({latency_ms} ms)\n"
                            f"📦 Archivos: {cloud_files}\n"
                            f"👥 Usuarios: {stats['users']}")
             else:
-                resumen = f"📡 **Estado**\n\n☁️ S3: ❌\n`{cloud_error}`"
+                resumen = f"📡 Estado\n\n☁️ S3: ❌\n`{cloud_error}`"
 
             if len(resumen) <= 190:
                 await _safe_answer(callback, resumen, show_alert=True)
@@ -221,7 +221,7 @@ def register_callbacks(app):
             my_dls = [(jid, info) for jid, info in DOWNLOAD_PENDING.items()
                       if info["user_id"] == user_id]
             if my_dls:
-                lines.append("⬇️ **Descargas:**")
+                lines.append("⬇️ Descargas:")
                 for jid, info in my_dls:
                     pos = _download_position(jid)
                     estado = "descargando ahora" if pos == 1 else f"en espera (posición {pos})"
@@ -231,7 +231,7 @@ def register_callbacks(app):
             if my_ups:
                 if lines:
                     lines.append("")
-                lines.append("⬆️ **Subidas:**")
+                lines.append("⬆️ Subidas:")
                 for jid, info in my_ups:
                     pos = _queue_position(jid)
                     estado = "subiendo ahora" if info["status"] == "uploading" else f"en espera (posición {pos})"
@@ -242,7 +242,7 @@ def register_callbacks(app):
                     "✅ No tienes tareas en cola.",
                     show_alert=True)
                 return
-            texto = "📋 **Tu cola:**\n\n" + "\n".join(lines)
+            texto = "📋 Tu cola:\n\n" + "\n".join(lines)
             if len(texto) <= 190:
                 await _safe_answer(callback, texto, show_alert=True)
             else:
@@ -261,7 +261,7 @@ def register_callbacks(app):
             if not archivos:
                 await callback.message.reply_text("📭 Historial vacío.")
                 return
-            texto = "📁 **Tus últimas subidas:**\n\n"
+            texto = "📁 Tus últimas subidas:\n\n"
             for f in archivos:
                 texto += f"• `{f[0]}` ({format_size(f[1])})\n  [Descargar]({f[2]})\n\n"
             await callback.message.reply_text(
@@ -272,19 +272,19 @@ def register_callbacks(app):
         elif data == "ayuda":
             await _safe_answer(callback)
             texto = (
-                "📖 **Comandos**\n"
+                "📖 Comandos\n"
                 "/start - Menú principal\n"
                 "/help - Esta ayuda\n"
                 "/myID [@usuario|ID] - Ver ID propio o ajeno\n"
                 "/yt <url> - Descargar de YouTube\n"
                 "/historial - Ver tus archivos\n"
                 "/buscar <txt> - Buscar archivo\n"
-                "/delete - Eliminar tus propios archivos\n"
+                "/delete - Eliminar tus copias locales e historial (no la nube)\n"
                 "/cancelar - Cancelar tareas\n"
                 "/status - Estado del bot y de la nube\n")
             if is_admin(user_id):
                 texto += (
-                    "\n👑 **Solo admin**\n"
+                    "\n👑 Solo admin\n"
                     "/host - Ver/cambiar endpoint (stream|stickers)\n"
                     "/plan <id> <GB>[/d|/t] <tiempo> - Asignar plan\n"
                     "/plan <id> - Ver plan actual\n"
@@ -307,7 +307,7 @@ def register_callbacks(app):
                     show_alert=True)
                 return
             medals = ["🥇", "🥈", "🥉"]
-            lines = ["🏆 **Ranking Semanal**\n"]
+            lines = ["🏆 Ranking Semanal\n"]
             for i, (uid, username, first_name, total_files, total_bytes) in enumerate(rows):
                 if username:
                     who = f"@{username}"
@@ -377,11 +377,11 @@ def register_callbacks(app):
 
             try:
                 status = callback.message
-                await status.edit_text(f"🔄 **Resubiendo** `{filename}`...\n🔄 Resubidas: contando")
+                await status.edit_text(f"🔄 Resubiendo `{filename}`...\n🔄 Resubidas: contando")
             except Exception:
                 try:
                     status = await callback.message.reply(
-                        f"🔄 **Resubiendo** `{filename}`...\n🔄 Resubidas: contando")
+                        f"🔄 Resubiendo `{filename}`...\n🔄 Resubidas: contando")
                 except Exception:
                     status = callback.message
 
@@ -418,7 +418,7 @@ def register_callbacks(app):
                     f.write(f"Enlace de descarga de ToDus:\n\n{share.url}\n")
                 await callback.message.reply_document(
                     document=txt_path,
-                    caption=f"📄 **Enlace de descarga:**\n`{share.original_filename}`",
+                    caption=f"📄 Enlace de descarga:\n`{share.original_filename}`",
                     file_name=f"{share.original_filename}.txt")
             except Exception as e:
                 try:
@@ -449,11 +449,12 @@ def register_callbacks(app):
             await _safe_answer(callback)
             try:
                 await callback.message.edit_text(
-                    f"⚠️ **¿Eliminar este archivo?**\n\n"
+                    f"⚠️ ¿Eliminar este archivo?\n\n"
                     f"📄 `{entry['file_name']}`\n"
                     f"📦 {format_size(entry['file_size'])}\n"
                     f"📅 {entry['upload_date']}\n\n"
-                    f"_Se borrará de la nube, del historial y del almacenamiento local._",
+                    f"_Se borrará SOLO la copia local y temporal, y la entrada del historial._\n"
+                    f"_El archivo en la nube (ToDus S3) NO se elimina._",
                     reply_markup=InlineKeyboardMarkup([
                         [InlineKeyboardButton("✅ Sí, eliminar", callback_data=f"delc_{hid}"),
                          InlineKeyboardButton("❌ Cancelar", callback_data="del_close")],
@@ -479,71 +480,59 @@ def register_callbacks(app):
                     show_alert=True)
                 return
 
-            await _safe_answer(callback, "🗑️ Eliminando archivo...")
+            await _safe_answer(callback, "🗑️ Eliminando copia local...")
 
             msg = callback.message
             try:
                 await msg.edit_text(
-                    f"⏳ **Eliminando archivo...**\n\n"
+                    f"⏳ Eliminando copia local...\n\n"
                     f"📄 `{entry['file_name']}`\n"
                     f"📦 {format_size(entry['file_size'])}\n\n"
-                    f"_Esperando respuesta de ToDus..._")
+                    f"_El archivo en la nube NO se borra._")
+            except Exception:
+                pass
+
+            # 1) Tumba en memoria: ningún loop de recovery lo resucitará
+            from recovery import mark_deleted
+            mark_deleted(hid)
+
+            # 2) Borrar la entrada del historial PRIMERO (cierra la ventana de carrera)
+            try:
+                delete_history_entry(hid)
             except Exception:
                 pass
 
             async def _background_delete():
-                entry_url = entry["url"].rstrip("/")
-                filename = entry_url.split("/")[-1]
+                # 3) Borrar copia local (local_path de la DB y por nombre)
+                local_path = entry.get("local_path")
+                if local_path and os.path.exists(local_path):
+                    try:
+                        os.remove(local_path)
+                    except Exception:
+                        pass
+                try:
+                    delete_local_file(entry["user_id"], entry["file_name"])
+                except Exception:
+                    pass
 
-                inferred_host = "stickers"
-                if "/stream/" in entry_url:
-                    inferred_host = "stream"
-
-                full_key = _build_full_key(entry["user_id"], filename)
-
-                success = await _todus_delete_with_timeout(
-                    entry["user_id"], filename, full_key=full_key,
-                    host=inferred_host, timeout=_TODUS_TIMEOUT)
-
-                if success:
-                    # 🗑️ Borrar copia local
-                    local_path = entry.get("local_path")
-                    if local_path and os.path.exists(local_path):
+                # 4) Borrar temporal si quedó algo
+                for temp_name in (entry["file_name"], entry["url"].rstrip("/").split("/")[-1]):
+                    tp = os.path.join(TEMP_DIR, f"u{entry['user_id']}", temp_name)
+                    if os.path.exists(tp):
                         try:
-                            os.remove(local_path)
+                            os.remove(tp)
                         except Exception:
                             pass
-                    try:
-                        delete_local_file(entry["user_id"], entry["file_name"])
-                    except Exception:
-                        pass
 
-                    try:
-                        delete_history_entry(hid)
-                    except Exception:
-                        pass
-                    try:
-                        await msg.edit_text(
-                            f"✅ **Archivo eliminado.**\n\n"
-                            f"📄 `{entry['file_name']}`\n"
-                            f"📦 {format_size(entry['file_size'])}\n\n"
-                            f"_Se borró de la nube y del almacenamiento local._\n"
-                            f"_La cuota diaria NO se descuenta al eliminar._")
-                    except Exception:
-                        pass
-                else:
-                    try:
-                        await msg.edit_text(
-                            f"❌ **No se pudo eliminar el archivo.**\n\n"
-                            f"📄 `{entry['file_name']}`\n\n"
-                            f"_ToDus no respondió a tiempo o rechazó la operación._\n"
-                            f"_Intenta de nuevo más tarde._",
-                            reply_markup=InlineKeyboardMarkup([
-                                [InlineKeyboardButton("🔄 Reintentar", callback_data=f"delc_{hid}")],
-                                [InlineKeyboardButton("❌ Cerrar", callback_data="del_close")],
-                            ]))
-                    except Exception:
-                        pass
+                try:
+                    await msg.edit_text(
+                        f"✅ Copia local eliminada.\n\n"
+                        f"📄 `{entry['file_name']}`\n"
+                        f"📦 {format_size(entry['file_size'])}\n\n"
+                        f"_El archivo sigue disponible en la nube._\n"
+                        f"_La cuota diaria NO se descuenta al eliminar._")
+                except Exception:
+                    pass
 
             asyncio.create_task(_background_delete())
 
@@ -580,12 +569,12 @@ def register_callbacks(app):
             if short_id in CONFIRM_REGISTRY:
                 info = CONFIRM_REGISTRY.pop(short_id, None)
                 if info and info.get("action") == "delete_all":
-                    await _safe_answer(callback, "🗑️ Eliminando archivos del bot...")
+                    await _safe_answer(callback, "🗑️ Limpieza completa...")
 
                     msg = callback.message
                     try:
                         await msg.edit_text(
-                            "⏳ **Eliminando TODOS los archivos del bot...**\n_Esto puede tardar._")
+                            "⏳ Limpieza completa...\n_Esto puede tardar._")
                     except Exception:
                         pass
 
@@ -593,13 +582,81 @@ def register_callbacks(app):
                         try:
                             bot_prefix = _full_bot_prefix().rstrip("/")
                             prefix_dir = bot_prefix + "/"
+
+                            # ─── PASO 0: cerrar la puerta al recovery ───
+                            # Marcar TODOS los history_id como borrados y vaciar
+                            # el historial ANTES de tocar nada, para que ningún
+                            # loop de recovery resuba desde local/temp mientras
+                            # hacemos la limpieza.
+                            from recovery import mark_deleted, clear_deleted
+                            try:
+                                def _all_history_ids():
+                                    conn = sqlite3.connect(DB_FILE)
+                                    try:
+                                        cur = conn.cursor()
+                                        cur.execute("SELECT id FROM history")
+                                        return [r[0] for r in cur.fetchall()]
+                                    finally:
+                                        conn.close()
+                                for hid in await _run_blocking(_all_history_ids):
+                                    mark_deleted(hid)
+                            except Exception:
+                                pass
+
+                            try:
+                                def _wipe_history():
+                                    conn = sqlite3.connect(DB_FILE)
+                                    try:
+                                        conn.execute("DELETE FROM history")
+                                        conn.commit()
+                                    finally:
+                                        conn.close()
+                                await _run_blocking(_wipe_history)
+                            except Exception:
+                                pass
+
+                            try:
+                                await msg.edit_text(
+                                    "⏳ Limpieza completa...\n"
+                                    "1/3 Borrando almacenamiento local...")
+                            except Exception:
+                                pass
+
+                            # ─── PASO 1: LOCAL ───
+                            try:
+                                local_count = await _run_blocking(clear_local_files)
+                            except Exception:
+                                local_count = 0
+
+                            try:
+                                await msg.edit_text(
+                                    f"⏳ Limpieza completa...\n"
+                                    f"1/3 Local: {local_count} archivo(s) borrado(s)\n"
+                                    f"2/3 Borrando temporales...")
+                            except Exception:
+                                pass
+
+                            # ─── PASO 2: TEMP ───
+                            try:
+                                temp_count = await _run_blocking(clear_temp_files)
+                            except Exception:
+                                temp_count = 0
+
+                            try:
+                                await msg.edit_text(
+                                    f"⏳ Limpieza completa...\n"
+                                    f"1/3 Local: {local_count} archivo(s)\n"
+                                    f"2/3 Temp: {temp_count} archivo(s)\n"
+                                    f"3/3 Borrando de la nube...")
+                            except Exception:
+                                pass
+
+                            # ─── PASO 3: NUBE ───
                             deleted_count = 0
                             failed = set()
                             rounds = 0
                             max_rounds = 10
 
-                            # Volver a listar tras cada pasada: la lista puede estar
-                            # paginada/truncada y algunos borrados pueden fallar.
                             while rounds < max_rounds:
                                 rounds += 1
                                 found = set()
@@ -620,9 +677,9 @@ def register_callbacks(app):
                                         list_errors.append(f"{host}: {e}")
 
                                 if not found:
-                                    # No informar éxito si la nube no pudo listarse.
                                     if list_errors:
-                                        raise RuntimeError("No se pudo listar la nube: " + "; ".join(list_errors))
+                                        raise RuntimeError(
+                                            "No se pudo listar la nube: " + "; ".join(list_errors))
                                     break
 
                                 deleted_this_round = 0
@@ -640,9 +697,11 @@ def register_callbacks(app):
 
                                 try:
                                     await msg.edit_text(
-                                        f"🗑️ **Eliminando archivos...**\n"
-                                        f"Ronda {rounds}/{max_rounds}\n"
-                                        f"✅ Eliminados: {deleted_count}\n"
+                                        f"🗑️ Limpieza completa...\n"
+                                        f"1/3 Local: {local_count} archivo(s)\n"
+                                        f"2/3 Temp: {temp_count} archivo(s)\n"
+                                        f"3/3 Nube — Ronda {rounds}/{max_rounds}\n"
+                                        f"✅ Nube eliminados: {deleted_count}\n"
                                         f"⚠️ Pendientes en esta ronda: {len(found) - deleted_this_round}")
                                 except Exception:
                                     pass
@@ -651,8 +710,7 @@ def register_callbacks(app):
                                     failed = found
                                     break
 
-                            # Comprobación final para no reportar una limpieza completa
-                            # mientras queden objetos listables bajo el prefijo.
+                            # Comprobación final de la nube
                             remaining = set(failed)
                             for host in ("stickers", "stream"):
                                 try:
@@ -666,43 +724,27 @@ def register_callbacks(app):
                                         if key and key.startswith(prefix_dir) and not key.endswith("/"):
                                             remaining.add((host, key))
                                 except Exception:
-                                    # La comprobación falló; conservar el aviso de pendientes.
                                     remaining.add((host, "<no se pudo verificar el listado>"))
 
-                            try:
-                                local_count = await _run_blocking(clear_local_files)
-                            except Exception:
-                                local_count = 0
-                            try:
-                                temp_count = await _run_blocking(clear_temp_files)
-                            except Exception:
-                                temp_count = 0
-
-                            # Conservar historial como referencia si quedan objetos remotos.
-                            if not remaining:
-                                def _cleanup_all():
-                                    conn = sqlite3.connect(DB_FILE)
-                                    try:
-                                        conn.execute("DELETE FROM history")
-                                        conn.commit()
-                                    finally:
-                                        conn.close()
-                                await _run_blocking(_cleanup_all)
-
                             texto = (
-                                f"✅ **Limpieza finalizada.**\n"
+                                f"✅ Limpieza completa finalizada.\n"
                                 f"• Prefijo: `{prefix_dir}`\n"
-                                f"• Archivos nube eliminados: {deleted_count}\n"
-                                f"• Archivos locales eliminados: {local_count}\n"
-                                f"• Temporales eliminados: {temp_count}\n")
+                                f"• 1/3 Local eliminados: {local_count}\n"
+                                f"• 2/3 Temporales eliminados: {temp_count}\n"
+                                f"• 3/3 Nube eliminados: {deleted_count}\n"
+                                f"• Historial: borrado (las cuotas NO se reiniciaron).\n")
                             if remaining:
                                 texto += (
-                                    f"⚠️ Quedan {len(remaining)} archivo(s) o no se pudo verificar. "
-                                    "El historial se conservó; vuelve a intentar /delete_all.\n")
-                            else:
-                                texto += "• Historial borrado (las cuotas NO se reiniciaron)."
+                                    f"⚠️ Quedan {len(remaining)} archivo(s) en la nube "
+                                    "o no se pudo verificar. Vuelve a intentar /delete_all.\n")
                             try:
                                 await msg.edit_text(texto)
+                            except Exception:
+                                pass
+
+                            # Set de tumbas limpio tras la limpieza
+                            try:
+                                clear_deleted()
                             except Exception:
                                 pass
                         except Exception as e:
@@ -727,7 +769,7 @@ def register_callbacks(app):
 
             try:
                 await msg.edit_text(
-                    "⏳ **Eliminando archivo...**\n_Esperando respuesta de ToDus..._")
+                    "⏳ Eliminando archivo...\n_Esperando respuesta de ToDus..._")
             except Exception:
                 pass
 
@@ -776,7 +818,7 @@ def register_callbacks(app):
                 else:
                     try:
                         await msg.edit_text(
-                            "❌ **No se pudo eliminar el archivo.**\n"
+                            "❌ No se pudo eliminar el archivo.\n"
                             "_ToDus no respondió a tiempo._",
                             reply_markup=InlineKeyboardMarkup([
                                 [InlineKeyboardButton("🔄 Reintentar", callback_data=f"dy_{short_id}")],
@@ -818,7 +860,7 @@ def register_callbacks(app):
             await _safe_answer(callback, "📤 Iniciando envío...")
             try:
                 await callback.message.edit_text(
-                    f"📤 **Enviando mensaje masivo...**\n\n"
+                    f"📤 Enviando mensaje masivo...\n\n"
                     f"`{make_progress_bar(0)}` 0%\n"
                     f"✅ Enviados: 0\n❌ Fallidos: 0\n🚫 Bloqueados: 0\n"
                     f"📊 Total: 0 / {total}")
@@ -830,11 +872,11 @@ def register_callbacks(app):
 
             try:
                 await callback.message.edit_text(
-                    f"✅ **Envío masivo completado**\n\n"
-                    f"👥 **Total:** {stats['total']}\n"
-                    f"✅ **Enviados:** {stats['sent']}\n"
-                    f"❌ **Fallidos:** {stats['failed']}\n"
-                    f"🚫 **Bloqueados:** {stats['blocked']}")
+                    f"✅ Envío masivo completado\n\n"
+                    f"👥 Total: {stats['total']}\n"
+                    f"✅ Enviados: {stats['sent']}\n"
+                    f"❌ Fallidos: {stats['failed']}\n"
+                    f"🚫 Bloqueados: {stats['blocked']}")
             except Exception:
                 pass
 
@@ -844,7 +886,7 @@ def register_callbacks(app):
             await _safe_answer(callback, "✅ Envío cancelado.", show_alert=True)
             try:
                 await callback.message.edit_text(
-                    "❌ **Envío masivo cancelado.** No se envió ningún mensaje.")
+                    "❌ Envío masivo cancelado. No se envió ningún mensaje.")
             except Exception:
                 pass
 
