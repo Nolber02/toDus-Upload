@@ -17,17 +17,26 @@ from typing import Optional, Callable
 
 # ── Usar el clon parcheado (todusx) en lugar del original (todus) ──
 try:
-    from TODUS.todusx import S3Client
-    from TODUS.todusx.exceptions import ToDusError
+    from .todusx import S3Client
+    from .todusx.exceptions import ToDusError
 except ImportError:
     try:
-        from TODUS.todusx.client import S3Client
-        from TODUS.todusx.exceptions import ToDusError
+        from .todusx.client import S3Client
+        from .todusx.exceptions import ToDusError
     except ImportError:
-        raise ImportError(
-            "No se pudo importar S3Client desde 'todusx'. "
-            "Ejecuta: python TODUS/clone_todusx.py"
-        )
+        # Fallback for direct execution (e.g. running todus_helper.py alone)
+        try:
+            from todusx import S3Client
+            from todusx.exceptions import ToDusError
+        except ImportError:
+            try:
+                from todusx.client import S3Client
+                from todusx.exceptions import ToDusError
+            except ImportError:
+                raise ImportError(
+                    "No se pudo importar S3Client desde 'todusx'. "
+                    "Ejecuta: python TODUS/clone_todusx.py"
+                )
 
 log = logging.getLogger(__name__)
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
