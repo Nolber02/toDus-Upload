@@ -17,12 +17,12 @@ from typing import Optional, Callable
 
 # ── Usar el clon parcheado (todusx) en lugar del original (todus) ──
 try:
-    from todusx import S3Client
-    from todusx.exceptions import ToDusError
+    from TODUS.todusx import S3Client
+    from TODUS.todusx.exceptions import ToDusError
 except ImportError:
     try:
-        from todusx.client import S3Client
-        from todusx.exceptions import ToDusError
+        from TODUS.todusx.client import S3Client
+        from TODUS.todusx.exceptions import ToDusError
     except ImportError:
         raise ImportError(
             "No se pudo importar S3Client desde 'todusx'. "
