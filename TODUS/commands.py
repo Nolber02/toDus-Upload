@@ -1,6 +1,7 @@
 """
 handlers/commands.py — Comandos del bot.
 """
+import asyncio
 import math
 import os
 import time
@@ -64,7 +65,7 @@ def register_commands(app):
         import config as cfgmod
         if cfgmod.is_maintenance() and not is_admin(uid):
             await message.reply_text(
-                "🚧 **Bot en mantenimiento**\n\n"
+                "🚧 Bot en mantenimiento\n\n"
                 "El bot se encuentra temporalmente fuera de servicio.\n"
                 "Por favor, intenta más tarde.")
             return
@@ -85,12 +86,12 @@ def register_commands(app):
             extra = f"\n📥 Cola máxima: {MAX_USER_DOWNLOAD_JOBS} descargas / {MAX_USER_UPLOAD_JOBS} subidas\n"
 
         texto = (
-            f"🚀 **Cómo usarlo en {BOT_NAME}**\n\n"
+            f"🚀 Cómo usarlo en {BOT_NAME}\n\n"
             "1️⃣ Envía un archivo (hasta 2 GB).\n"
             "2️⃣ Pega un enlace directo http(s).\n"
             "3️⃣ Usa `/yt URL` para YouTube.\n"
             "4️⃣ Soporta: YouTube, Facebook, Instagram, MediaFire, MEGA y URLs directas.\n\n"
-            "⚙️ **Ajustes actuales**\n"
+            "⚙️ Ajustes actuales\n"
             f"• Host: `{todus.default_host}`\n"
             f"• Endpoint: `{todus.public_base}`\n"
             f"• Ruta base: `{todus.bot_prefix}`\n"
@@ -101,20 +102,20 @@ def register_commands(app):
     @app.on_message(filters.command("help"))
     async def help_cmd(client, message: Message):
         texto = (
-            "📖 **Comandos**\n"
+            "📖 Comandos\n"
             "/start - Menú principal\n"
             "/help - Esta ayuda\n"
             "/myID [@usuario|ID] - Ver ID propio o ajeno\n"
             "/yt <url> - Descargar de YouTube\n"
             "/historial - Ver tus archivos\n"
             "/buscar <txt> - Buscar archivo\n"
-            "/delete - Eliminar tus propios archivos\n"
+            "/delete - Eliminar tus copias locales e historial (no la nube)\n"
             "/chunk - Configurar tamaño de descarga (MB)\n"
             "/cancelar - Cancelar tareas\n"
             "/status - Estado del bot y de la nube\n")
         if is_admin(message.from_user.id):
             texto += (
-                "\n👑 **Solo admin**\n"
+                "\n👑 Solo admin\n"
                 "/host - Ver/cambiar endpoint (stream|stickers)\n"
                 "/plan <id> <GB>[/d|/t] <tiempo> - Asignar plan\n"
                 "/plan <id> - Ver plan actual\n"
@@ -137,10 +138,10 @@ def register_commands(app):
             username = f"@{u.username}" if u.username else "—"
             touch_user(u.id, u.username, u.first_name)
             await message.reply_text(
-                f"🆔 **Tu información**\n\n"
-                f"• **ID:** `{u.id}`\n"
-                f"• **Usuario:** {username}\n"
-                f"• **Nombre:** {u.first_name or '—'}")
+                f"🆔 Tu información\n\n"
+                f"• ID: `{u.id}`\n"
+                f"• Usuario: {username}\n"
+                f"• Nombre: {u.first_name or '—'}")
             return
         target = args[0].strip()
         if target.startswith("@"):
@@ -148,10 +149,10 @@ def register_commands(app):
                 user = await client.get_users(target[1:])
                 display = f"@{user.username}" if user.username else "—"
                 await message.reply_text(
-                    f"🆔 **Información del usuario**\n\n"
-                    f"• **ID:** `{user.id}`\n"
-                    f"• **Usuario:** {display}\n"
-                    f"• **Nombre:** {user.first_name or '—'}")
+                    f"🆔 Información del usuario\n\n"
+                    f"• ID: `{user.id}`\n"
+                    f"• Usuario: {display}\n"
+                    f"• Nombre: {user.first_name or '—'}")
             except Exception as e:
                 await message.reply_text(f"❌ No se encontró el usuario `{target}`.\n`{e}`")
             return
@@ -160,15 +161,15 @@ def register_commands(app):
                 user = await client.get_users(int(target))
                 display = f"@{user.username}" if user.username else "—"
                 await message.reply_text(
-                    f"🆔 **Información del usuario**\n\n"
-                    f"• **ID:** `{user.id}`\n"
-                    f"• **Usuario:** {display}\n"
-                    f"• **Nombre:** {user.first_name or '—'}")
+                    f"🆔 Información del usuario\n\n"
+                    f"• ID: `{user.id}`\n"
+                    f"• Usuario: {display}\n"
+                    f"• Nombre: {user.first_name or '—'}")
             except Exception as e:
                 await message.reply_text(f"❌ No se encontró el ID `{target}`.\n`{e}`")
             return
         await message.reply_text(
-            "🔍 **Uso:**\n"
+            "🔍 Uso:\n"
             "• `/myID` — tu propio ID\n"
             "• `/myID @usuario` — ID de otro usuario\n"
             "• `/myID 123456789` — por ID numérico")
@@ -182,10 +183,10 @@ def register_commands(app):
         if not entries:
             return await message.reply_text("📭 No tienes archivos para eliminar.")
 
-        lines = [f"🗑️ **Tus archivos** (últimos {len(entries)}):\n"]
+        lines = [f"🗑️ Tus archivos (últimos {len(entries)}):\n"]
         for (hid, fname, fsize, url, udate) in entries:
             lines.append(f"• `{fname}` — {format_size(fsize)} — {udate}")
-        lines.append("\n_Pulsa un botón para eliminar un archivo:_")
+        lines.append("\n_Pulsa un botón para eliminar la copia local y la entrada del historial:_")
         texto = "\n".join(lines)
 
         buttons = []
@@ -216,12 +217,12 @@ def register_commands(app):
                 actual_txt = f"{current // (1024 * 1024)} MB (personalizado)"
 
             await message.reply_text(
-                "🧩 **Tamaño de tus chunks**\n\n"
+                "🧩 Tamaño de tus chunks\n\n"
                 f"Actual: {actual_txt}\n\n"
-                "**Uso:**\n"
+                "Uso:\n"
                 "• `/chunk 350` para usar 350 MB.\n"
                 "• `/chunk predeterminado` para volver al ajuste global.\n"
-                "Rango permitido: **1–4096 MB (4 GB)**."
+                "Rango permitido: 1–4096 MB (4 GB)."
             )
             return
 
@@ -230,7 +231,7 @@ def register_commands(app):
         if arg in ("predeterminado", "default", "reset", "global"):
             if uid in USER_CHUNK_SIZES:
                 del USER_CHUNK_SIZES[uid]
-                await message.reply_text("✅ **Chunk restablecido al valor global.**")
+                await message.reply_text("✅ Chunk restablecido al valor global.")
             else:
                 await message.reply_text("ℹ️ Ya estabas usando el valor global.")
             return
@@ -241,11 +242,11 @@ def register_commands(app):
 
         mb = int(arg)
         if mb < 1 or mb > 4096:
-            await message.reply_text("❌ Fuera de rango. El valor debe estar entre **1** y **4096 MB**.")
+            await message.reply_text("❌ Fuera de rango. El valor debe estar entre 1 y 4096 MB.")
             return
 
         USER_CHUNK_SIZES[uid] = mb * 1024 * 1024
-        await message.reply_text(f"✅ **Chunk actualizado a {mb} MB.**\n_Se aplicará en tus próximas descargas._")
+        await message.reply_text(f"✅ Chunk actualizado a {mb} MB.\n_Se aplicará en tus próximas descargas._")
 
     # ─── /host ───
     @app.on_message(filters.command("host") & filters.user(list(ADMIN_IDS)))
@@ -255,13 +256,13 @@ def register_commands(app):
 
         if not args:
             await message.reply_text(
-                f"🖥️ **Host activo:** `{todus.default_host}`\n"
-                f"🌐 **Endpoint:** `{todus.public_base}`\n"
-                f"📁 **Ruta base:** `{todus.bot_prefix}`\n\n"
-                f"**Endpoints disponibles:**\n"
+                f"🖥️ Host activo: `{todus.default_host}`\n"
+                f"🌐 Endpoint: `{todus.public_base}`\n"
+                f"📁 Ruta base: `{todus.bot_prefix}`\n\n"
+                f"Endpoints disponibles:\n"
                 f"• `stream`   → `{todus.stream_base}`\n"
                 f"• `stickers` → `{todus.stickers_base}`\n\n"
-                f"**Uso:**\n"
+                f"Uso:\n"
                 f"• `/host stream` — sube a `{todus.stream_base}`\n"
                 f"• `/host stickers` — sube a `{todus.stickers_base}`\n\n"
                 f"_Los archivos nuevos y los enlaces generados usan el host activo._")
@@ -275,9 +276,9 @@ def register_commands(app):
         cfgmod.DEFAULT_HOST = nuevo
         todus.default_host = nuevo
         await message.reply_text(
-            f"✅ **Host cambiado a {nuevo}.**\n\n"
-            f"🌐 **Endpoint activo:** `{todus.public_base}`\n"
-            f"📁 **Ruta base:** `{todus.bot_prefix}`\n\n"
+            f"✅ Host cambiado a {nuevo}.\n\n"
+            f"🌐 Endpoint activo: `{todus.public_base}`\n"
+            f"📁 Ruta base: `{todus.bot_prefix}`\n\n"
             f"_A partir de ahora las subidas y los enlaces nuevos apuntan aquí._")
 
     @app.on_message(filters.command("mantenimiento") & filters.user(list(ADMIN_IDS)))
@@ -288,8 +289,8 @@ def register_commands(app):
         if not args:
             estado = "🟢 ON (activo)" if cfgmod.is_maintenance() else "🔴 OFF (normal)"
             await message.reply_text(
-                f"🚧 **Modo mantenimiento:** {estado}\n\n"
-                "**Uso:**\n"
+                f"🚧 Modo mantenimiento: {estado}\n\n"
+                "Uso:\n"
                 "• `/mantenimiento on` — Bloquea el bot para todos los usuarios (solo admin puede usarlo).\n"
                 "• `/mantenimiento off` — Desbloquea el bot para todos.\n\n"
                 "_Los admins siempre pueden usar el bot._")
@@ -299,13 +300,13 @@ def register_commands(app):
         if opcion in ("on", "activar", "1", "true"):
             cfgmod.set_maintenance(True)
             await message.reply_text(
-                "✅ **Mantenimiento ACTIVADO.**\n\n"
+                "✅ Mantenimiento ACTIVADO.\n\n"
                 "🚧 Los usuarios no podrán usar el bot.\n"
                 "👑 Solo los admins tienen acceso.")
         elif opcion in ("off", "desactivar", "0", "false"):
             cfgmod.set_maintenance(False)
             await message.reply_text(
-                "✅ **Mantenimiento DESACTIVADO.**\n\n"
+                "✅ Mantenimiento DESACTIVADO.\n\n"
                 "🟢 El bot vuelve a estar disponible para todos los usuarios.")
         else:
             await message.reply_text(
@@ -318,19 +319,19 @@ def register_commands(app):
         args = message.command[1:] if len(message.command) > 1 else []
         if not args:
             await message.reply_text(
-                "👑 **Comando /plan (solo admin)**\n\n"
-                "**Asignar plan:**\n"
+                "👑 Comando /plan (solo admin)\n\n"
+                "Asignar plan:\n"
                 "`/plan <id> <GB>[/d|/t] <tiempo>`\n"
-                "• `<GB>/d` → cuota **diaria** (ej: `10/d` = 10 GB cada día)\n"
-                "• `<GB>/t` → cuota **total** del plan repartida entre los días\n"
+                "• `<GB>/d` → cuota diaria (ej: `10/d` = 10 GB cada día)\n"
+                "• `<GB>/t` → cuota total del plan repartida entre los días\n"
                 "• `<GB>` (sin sufijo) → equivale a `/d`\n"
                 "• `<tiempo>`: `7d` (días) o `2m` (meses de 30 días)\n\n"
-                "**Ejemplos:**\n"
-                "`/plan 123456789 10/d 30d` → 10 GB **diarios** por 30 días\n"
-                "`/plan 123456789 50/t 2m` → 50 GB **totales** en 2 meses\n"
-                "`/plan 123456789 10 7d` → 10 GB **diarios** por 7 días\n\n"
-                "**Consultar plan:**\n`/plan <id>`\n\n"
-                "**Quitar plan:**\n`/plan <id> remove`")
+                "Ejemplos:\n"
+                "`/plan 123456789 10/d 30d` → 10 GB diarios por 30 días\n"
+                "`/plan 123456789 50/t 2m` → 50 GB totales en 2 meses\n"
+                "`/plan 123456789 10 7d` → 10 GB diarios por 7 días\n\n"
+                "Consultar plan:\n`/plan <id>`\n\n"
+                "Quitar plan:\n`/plan <id> remove`")
             return
 
         if len(args) == 1:
@@ -343,21 +344,21 @@ def register_commands(app):
             if not plan:
                 effective = get_effective_quota(uid)
                 await message.reply_text(
-                    f"📋 **Usuario** `{uid}` **sin plan activo.**\n"
+                    f"📋 Usuario `{uid}` sin plan activo.\n"
                     f"• Cuota efectiva: {format_size(effective)}/día (gratis)")
                 return
             remaining = plan["expires_at"] - datetime.now()
             effective = get_effective_quota(uid)
             total_bytes = get_plan_total_bytes(uid)
             await message.reply_text(
-                f"📋 **Plan de** `{uid}`\n\n"
-                f"• **Etiqueta:** {plan['label']}\n"
-                f"• **Tipo:** {'diaria' if plan['period'] == 'd' else 'total'}\n"
-                f"• **Cuota diaria efectiva:** {format_size(effective)}\n"
-                f"• **Cuota total del plan:** {format_size(total_bytes)}\n"
-                f"• **Inicio:** {plan['started_at'].strftime('%Y-%m-%d %H:%M')}\n"
-                f"• **Expira:** {plan['expires_at'].strftime('%Y-%m-%d %H:%M')}\n"
-                f"• **Restante:** {format_remaining(remaining)}")
+                f"📋 Plan de `{uid}`\n\n"
+                f"• Etiqueta: {plan['label']}\n"
+                f"• Tipo: {'diaria' if plan['period'] == 'd' else 'total'}\n"
+                f"• Cuota diaria efectiva: {format_size(effective)}\n"
+                f"• Cuota total del plan: {format_size(total_bytes)}\n"
+                f"• Inicio: {plan['started_at'].strftime('%Y-%m-%d %H:%M')}\n"
+                f"• Expira: {plan['expires_at'].strftime('%Y-%m-%d %H:%M')}\n"
+                f"• Restante: {format_remaining(remaining)}")
             return
 
         if len(args) == 2 and args[1].strip().lower() == "remove":
@@ -401,19 +402,19 @@ def register_commands(app):
             total_bytes = get_plan_total_bytes(uid)
 
             await message.reply_text(
-                f"✅ **Plan asignado**\n\n"
-                f"• **Usuario:** `{uid}`\n"
-                f"• **Tipo:** {'diaria' if period == 'd' else 'total'}\n"
-                f"• **Cuota diaria efectiva:** {format_size(effective)}\n"
-                f"• **Cuota total del plan:** {format_size(total_bytes)}\n"
-                f"• **Inicio:** {plan['started_at'].strftime('%Y-%m-%d %H:%M')}\n"
-                f"• **Expira:** {plan['expires_at'].strftime('%Y-%m-%d %H:%M')}\n"
-                f"• **Duración:** {format_remaining(remaining)}\n\n"
+                f"✅ Plan asignado\n\n"
+                f"• Usuario: `{uid}`\n"
+                f"• Tipo: {'diaria' if period == 'd' else 'total'}\n"
+                f"• Cuota diaria efectiva: {format_size(effective)}\n"
+                f"• Cuota total del plan: {format_size(total_bytes)}\n"
+                f"• Inicio: {plan['started_at'].strftime('%Y-%m-%d %H:%M')}\n"
+                f"• Expira: {plan['expires_at'].strftime('%Y-%m-%d %H:%M')}\n"
+                f"• Duración: {format_remaining(remaining)}\n\n"
                 f"_Al expirar, el usuario vuelve al plan gratis ({format_size(DAILY_QUOTA_BYTES)}/día)._")
             return
 
         await message.reply_text(
-            "🔍 **Uso:**\n"
+            "🔍 Uso:\n"
             "`/plan <id> <GB>[/d|/t] <tiempo>` — asignar\n"
             "`/plan <id>` — consultar\n"
             "`/plan <id> remove` — quitar\n\n"
@@ -424,8 +425,8 @@ def register_commands(app):
     async def msg_cmd(client, message: Message):
         if len(message.command) < 2 or not message.text.partition(" ")[2].strip():
             await message.reply_text(
-                "📢 **Comando /msg (solo admin)**\n\n"
-                "**Uso:**\n`/msg <contenido del mensaje>`")
+                "📢 Comando /msg (solo admin)\n\n"
+                "Uso:\n`/msg <contenido del mensaje>`")
             return
         contenido = message.text.split(" ", 1)[1].strip()
         if not contenido:
@@ -445,9 +446,9 @@ def register_commands(app):
         }
         preview = contenido if len(contenido) <= 500 else contenido[:500] + "…"
         await message.reply(
-            f"📢 **Confirmar envío masivo**\n\n"
-            f"👥 **Destinatarios:** {total_users} usuario(s)\n\n"
-            f"📝 **Mensaje:**\n{preview}\n\n"
+            f"📢 Confirmar envío masivo\n\n"
+            f"👥 Destinatarios: {total_users} usuario(s)\n\n"
+            f"📝 Mensaje:\n{preview}\n\n"
             f"⚠️ ¿Enviar a todos?",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("✅ Sí, enviar", callback_data=f"by_{confirm_id}"),
@@ -466,8 +467,8 @@ def register_commands(app):
         for i, (uid, username, first_name) in enumerate(rows, start=1):
             display_user = f"@{username}" if username else "—"
             name = first_name or "—"
-            lines.append(f"{i}. **{name}** | {display_user} | `{uid}`")
-        header = f"👥 **Usuarios registrados:** {total}\n\n"
+            lines.append(f"{i}. {name} | {display_user} | `{uid}`")
+        header = f"👥 Usuarios registrados: {total}\n\n"
         chunk = header
         for line in lines:
             if len(chunk) + len(line) + 1 > 4000:
@@ -483,7 +484,7 @@ def register_commands(app):
         archivos = get_history(message.from_user.id)
         if not archivos:
             return await message.reply_text("📭 Historial vacío.")
-        texto = "📁 **Tus últimas subidas:**\n\n"
+        texto = "📁 Tus últimas subidas:\n\n"
         for f in archivos:
             texto += f"• `{f[0]}` ({format_size(f[1])})\n  [Descargar]({f[2]})\n\n"
         await message.reply_text(texto, link_preview_options=LinkPreviewOptions(is_disabled=True))
@@ -496,7 +497,7 @@ def register_commands(app):
         archivos = get_history(message.from_user.id, message.command[1])
         if not archivos:
             return await message.reply_text("🔍 No encontrado.")
-        texto = "🔍 **Resultados:**\n\n"
+        texto = "🔍 Resultados:\n\n"
         for f in archivos:
             texto += f"• `{f[0]}` ({format_size(f[1])})\n  [Descargar]({f[2]})\n\n"
         await message.reply_text(texto, link_preview_options=LinkPreviewOptions(is_disabled=True))
@@ -531,32 +532,32 @@ def register_commands(app):
         user_dls = sum(1 for i in DOWNLOAD_PENDING.values() if not is_admin(i["user_id"]))
 
         if cloud_ok:
-            cloud_line = f"☁️ **Nube S3:** ✅ Accesible ({latency_ms} ms)"
+            cloud_line = f"☁️ Nube S3: ✅ Accesible ({latency_ms} ms)"
         else:
-            cloud_line = f"☁️ **Nube S3:** ❌ No accesible\n   └ `{cloud_error}`"
+            cloud_line = f"☁️ Nube S3: ❌ No accesible\n   └ `{cloud_error}`"
 
         import config as cfgmod
         mant = "🟢 ON (bloqueado)" if cfgmod.is_maintenance() else "🔴 OFF (normal)"
         texto = (
-            f"📡 **Estado del bot**\n\n"
-            f"🚧 **Mantenimiento:** {mant}\n"
-            f"🌐 **Host activo:** `{todus.default_host}`\n"
-            f"🔗 **Endpoint:** `{todus.public_base}`\n"
-            f"📁 **Ruta base:** `{todus.bot_prefix}`\n"
+            f"📡 Estado del bot\n\n"
+            f"🚧 Mantenimiento: {mant}\n"
+            f"🌐 Host activo: `{todus.default_host}`\n"
+            f"🔗 Endpoint: `{todus.public_base}`\n"
+            f"📁 Ruta base: `{todus.bot_prefix}`\n"
             f"{cloud_line}\n"
-            f"📦 **Archivos en el bot:** {cloud_files}\n"
-            f"💾 **Tamaño total:** {format_size(cloud_bytes)}\n\n"
-            f"👥 **Usuarios registrados:** {stats['users']}\n"
-            f"📊 **Archivos en historial DB:** {stats['files']}\n\n"
-            f"🕒 **Cola subida admin:** {admin_pending}\n"
-            f"🕒 **Cola subida usuarios:** {user_pending}\n"
-            f"⬇️ **Descargas admin:** {admin_dls}\n"
-            f"⬇️ **Descargas usuarios:** {user_dls}")
+            f"📦 Archivos en el bot: {cloud_files}\n"
+            f"💾 Tamaño total: {format_size(cloud_bytes)}\n\n"
+            f"👥 Usuarios registrados: {stats['users']}\n"
+            f"📊 Archivos en historial DB: {stats['files']}\n\n"
+            f"🕒 Cola subida admin: {admin_pending}\n"
+            f"🕒 Cola subida usuarios: {user_pending}\n"
+            f"⬇️ Descargas admin: {admin_dls}\n"
+            f"⬇️ Descargas usuarios: {user_dls}")
 
         if is_admin(message.from_user.id):
             rows = get_top_users(limit=5)
             if rows:
-                texto += "\n\n🏆 **Top 5 (GB subidos · archivos):**\n"
+                texto += "\n\n🏆 Top 5 (GB subidos · archivos):\n"
                 for i, (uid, username, first_name, total_files, total_bytes) in enumerate(rows):
                     who = f"@{username}" if username else f"`{uid}`"
                     texto += f"{i+1}. {who} — {format_size(total_bytes)} · {total_files} 📦\n"
@@ -565,7 +566,7 @@ def register_commands(app):
 
     @app.on_message(filters.command("list_files"))
     async def list_files_cmd(client, message: Message):
-        status_msg = await message.reply("⏳ **Escaneando el espacio del bot...**")
+        status_msg = await message.reply("⏳ Escaneando el espacio del bot...")
         try:
             prefix = _list_scope_prefix()
             raw_files = await _run_blocking(todus.s3.list, prefix=prefix) or []
@@ -574,7 +575,7 @@ def register_commands(app):
                 await status_msg.edit_text("📭 No hay archivos en el espacio del bot.")
                 return
 
-            texto = f"📂 **Archivos en el espacio del bot:**\n\nTotal encontrados: {len(real_files)}\n\n"
+            texto = f"📂 Archivos en el espacio del bot:\n\nTotal encontrados: {len(real_files)}\n\n"
             for f in real_files[:30]:
                 key = f.get("Key")
                 filename = key.split("/")[-1]
@@ -597,10 +598,13 @@ def register_commands(app):
         }
         root_prefix = _full_bot_prefix()
         await message.reply(
-            "⚠️ **¿Eliminar TODOS los archivos del bot?**\n\n"
-            f"Se borrará **todo** lo que esté bajo:\n`{root_prefix}`\n\n"
-            "Esto incluye archivos de **TODOS los usuarios** (tg_*), no solo los tuyos.\n"
-            "Se escanearán **ambos endpoints** (stickers y stream).\n\n"
+            "⚠️ ¿Eliminar TODOS los archivos del bot?\n\n"
+            f"Se borrará todo lo que esté bajo:\n`{root_prefix}`\n\n"
+            "Orden de limpieza:\n"
+            "1️⃣ Almacenamiento local\n"
+            "2️⃣ Temporales\n"
+            "3️⃣ Nube (stickers + stream)\n\n"
+            "Esto incluye archivos de TODOS los usuarios (tg_*), no solo los tuyos.\n\n"
             "⚠️ Esta acción NO se puede deshacer.",
             reply_markup=InlineKeyboardMarkup([
                 [InlineKeyboardButton("✅ Sí, eliminar TODO", callback_data=f"dy_{confirm_id}"),
@@ -609,7 +613,7 @@ def register_commands(app):
 
     @app.on_message(filters.command("list_txt") & filters.user(list(ADMIN_IDS)))
     async def list_txt_cmd(client, message: Message):
-        status_msg = await message.reply("⏳ **Generando lista de enlaces...**")
+        status_msg = await message.reply("⏳ Generando lista de enlaces...")
         txt_path = None
         try:
             admin_own_prefix = _admin_own_prefix()
@@ -647,7 +651,7 @@ def register_commands(app):
             await message.reply_document(
                 document=txt_path,
                 caption=(
-                    f"📄 **Lista de enlaces generada**\n"
+                    f"📄 Lista de enlaces generada\n"
                     f"Total: {len(files)} archivos.\n"
                     f"Host: `{todus.default_host}`\n"
                     f"Ruta: `{admin_own_prefix}`"),
@@ -658,11 +662,11 @@ def register_commands(app):
             if txt_path and os.path.exists(txt_path):
                 os.remove(txt_path)
 
-    # ─── /recover ───  (NUEVO)
+    # ─── /recover ───
     @app.on_message(filters.command("recover") & filters.user(list(ADMIN_IDS)))
     async def recover_cmd(client, message: Message):
         from recovery import _get_history_entries_with_local, _recover_entry
-        status = await message.reply("🔍 **Escaneando archivos en la nube...**")
+        status = await message.reply("🔍 Escaneando archivos en la nube...")
         entries = _get_history_entries_with_local()
         total = len(entries)
         if total == 0:
@@ -681,7 +685,7 @@ def register_commands(app):
                     try:
                         await client.send_message(
                             uid,
-                            f"♻️ **Archivo recuperado**\n"
+                            f"♻️ Archivo recuperado\n"
                             f"📄 `{fname}`\n"
                             f"_Había desaparecido de la nube y fue resubido automáticamente._")
                     except Exception:
@@ -692,7 +696,7 @@ def register_commands(app):
             if i % 5 == 0 or i == total:
                 try:
                     await status.edit_text(
-                        f"🔍 **Escaneando...**\n"
+                        f"🔍 Escaneando...\n"
                         f"📊 Revisados: {i}/{total}\n"
                         f"♻️ Recuperados: {recovered}\n"
                         f"⚠️ Sin copia local: {missing_local}")
@@ -700,7 +704,7 @@ def register_commands(app):
                     pass
 
         await status.edit_text(
-            f"✅ **Escaneo terminado**\n\n"
+            f"✅ Escaneo terminado\n\n"
             f"• Revisados: {total}\n"
             f"• Recuperados: {recovered}\n"
             f"• Sin copia local: {missing_local}")
@@ -713,8 +717,8 @@ def register_commands(app):
         if not args:
             estado = "🟢 ON" if cfgmod.USE_DESCRIPTION else "🔴 OFF"
             await message.reply_text(
-                f"⚙️ **Uso de descripción como nombre:** {estado}\n\n"
-                "**Opciones:**\n"
+                f"⚙️ Uso de descripción como nombre: {estado}\n\n"
+                "Opciones:\n"
                 "• `/usedescription on` — Usa la descripción del archivo (recortada).\n"
                 "• `/usedescription off` — Usa el nombre original del archivo."
             )
@@ -723,9 +727,9 @@ def register_commands(app):
         opcion = args[0].strip().lower()
         if opcion == "on":
             cfgmod.USE_DESCRIPTION = True
-            await message.reply_text("✅ **Uso de descripción:** ACTIVADO.\nAhora los archivos se llamarán según su caption/descripción.")
+            await message.reply_text("✅ Uso de descripción: ACTIVADO.\nAhora los archivos se llamarán según su caption/descripción.")
         elif opcion == "off":
             cfgmod.USE_DESCRIPTION = False
-            await message.reply_text("✅ **Uso de descripción:** DESACTIVADO.\nVolverán a usar el nombre original.")
+            await message.reply_text("✅ Uso de descripción: DESACTIVADO.\nVolverán a usar el nombre original.")
         else:
             await message.reply_text("❌ Uso incorrecto. Usa `/usedescription on` o `/usedescription off`.")
