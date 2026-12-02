@@ -23,6 +23,21 @@ SYNC_INTERVAL_SECONDS = 10
 # al mismo tiempo.
 _RECOVERY_LOCKS = {}
 
+# Tumbas: history_id borrados por el usuario. Ningún loop debe resucitarlos.
+_DELETED_IDS = set()
+
+
+def mark_deleted(history_id: int):
+    _DELETED_IDS.add(history_id)
+
+
+def _is_deleted(history_id: int) -> bool:
+    return history_id in _DELETED_IDS
+
+
+def clear_deleted():
+    _DELETED_IDS.clear()
+
 
 class _FakeMessage:
     """Mensaje simulado para reutilizar process_and_upload en segundo plano."""
@@ -156,8 +171,13 @@ async def _recover_entry_locked(
     url: str,
     local_path: str,
 ) -> bool:
+    # Tumba: el usuario borró explícitamente esta entrada.
+    if _is_deleted(history_id):
+        return False
+
     # Si el usuario eliminó el archivo y su entrada del historial, no recuperarlo.
     if not _history_entry_exists(history_id):
+        _DELETED_IDS.add(history_id)  # por si acaso
         return False
 
     if not local_path or not os.path.exists(local_path):
@@ -172,9 +192,9 @@ async def _recover_entry_locked(
     if await _key_exists(user_id, s3_name, host=host):
         return False
 
-    # Revalidar antes de copiar/subir: el usuario pudo borrar el archivo
-    # mientras se comprobaba su presencia en la nube.
-    if not _history_entry_exists(history_id) or not os.path.exists(local_path):
+    # Revalidar antes de copiar/subir: el usuario pudo borrar mientras comprobábamos.
+    if _is_deleted(history_id) or not _history_entry_exists(history_id) \
+            or not os.path.exists(local_path):
         return False
 
     temp_dir = os.path.join(TEMP_DIR, f"u{user_id}")
@@ -185,6 +205,14 @@ async def _recover_entry_locked(
         shutil.copy2(local_path, temp_path)
     except Exception as error:
         print(f"[RECOVERY] No se pudo copiar {local_path}: {error}")
+        return False
+
+    # ÚLTIMA revalidación justo antes de subir (cierra la ventana al mínimo).
+    if _is_deleted(history_id) or not _history_entry_exists(history_id):
+        try:
+            os.remove(temp_path)
+        except Exception:
+            pass
         return False
 
     try:
@@ -201,7 +229,11 @@ async def _recover_entry_locked(
             host_override=host,
         )
 
-        # Solo confirmar y notificar si el objeto quedó disponible en la nube.
+        # Si se marcó borrado durante la subida, no lo damos por recuperado
+        # (el objeto puede haber quedado en la nube; lo dejamos, pero no notificamos).
+        if _is_deleted(history_id) or not _history_entry_exists(history_id):
+            return False
+
         if not await _key_exists(user_id, s3_name, host=host):
             return False
         print(f"[RECOVERY] ✅ Recuperado: {file_name} (uid={user_id})")
@@ -246,8 +278,8 @@ async def _recover_entry(
 async def _notify_recovery(client, user_id: int, file_name: str):
     previous = get_recovery_notification(user_id)
     count = (previous[1] if previous else 0) + 1
-    text = (f"♻️ **Archivo recuperado**\n📄 `{file_name}`\n"
-            f"🔄 **Recuperaciones automáticas:** {count}\n"
+    text = (f"♻️ **Archivo recuperado\n📄 `{file_name}`\n"
+            f"🔄 Recuperaciones automáticas: {count}\n"
             "El archivo faltaba en la nube y se resubió desde la copia local.")
 
     if previous:
@@ -347,12 +379,18 @@ async def run_recovery_loop(client):
     await asyncio.sleep(20)
     print(f"[RECOVERY] Loop global iniciado (cada {AUTO_RECOVERY_INTERVAL}s)")
 
+    from db import is_sync_enabled
+
     while True:
         try:
             entries = _get_history_entries_with_local()
             recovered = 0
 
             for history_id, user_id, file_name, url, local_path in entries:
+                # Respetar /sync on|off por usuario: solo recuperar si está habilitado.
+                if not is_sync_enabled(user_id):
+                    continue
+
                 try:
                     if await _recover_entry(
                         client,
