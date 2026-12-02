@@ -6,6 +6,7 @@ El comando /host cambia ese valor en caliente.
 """
 import asyncio
 import os
+import threading
 import time
 import uuid
 import math
@@ -99,7 +100,7 @@ async def process_and_upload(
             plan = get_user_plan(user_id)
             tipo = f"plan ({plan['label']})" if plan else "gratis"
             try:
-                await message.reply(f"❌ **Cuota excedida ({tipo}).**\n• Usado: {format_size(used)} / {format_size(effective)}")
+                await message.reply(f"❌ Cuota excedida ({tipo}).\n• Usado: {format_size(used)} / {format_size(effective)}")
             except: pass
             _eliminar_archivo_seguro(local_path)
             return
@@ -119,8 +120,8 @@ async def process_and_upload(
     }
 
     status_msg = status_message or await message.reply(
-        f"🕒 **En cola de subida...**\n📄 `{original_name}`\n"
-        f"📦 {format_size(file_size)}\n🔢 Posición: **{_queue_position(job_id)}**",
+        f"🕒 En cola de subida...\n📄 `{original_name}`\n"
+        f"📦 {format_size(file_size)}\n🔢 Posición: {_queue_position(job_id)}",
         reply_markup=get_cancel_keyboard(cancel_id))
     status_msg = _EditableStatus(client, message.chat.id, status_msg)
 
@@ -136,7 +137,7 @@ async def process_and_upload(
 
             try:
                 await status_msg.edit_text(
-                    f"⬆️ **Subiendo a ToDus...**\n📄 `{original_name}`\n"
+                    f"⬆️ Subiendo a ToDus...\n📄 `{original_name}`\n"
                     f"📦 {format_size(file_size)}\n"
                     f"🌐 Host: `{active_host}`\n"
                     f"📁 Ruta: `{todus.bot_prefix}`")
@@ -144,46 +145,90 @@ async def process_and_upload(
 
             user_chunk = USER_CHUNK_SIZES.get(user_id, 4 * 1024 * 1024)
 
+            # ── Estado compartido entre el hilo de subida y el event loop ──
+            state = {"uploaded": 0, "total": file_size, "percent": 0.0, "speed": 0.0}
+            _state_lock = threading.Lock()
+
+            def _on_progress(uploaded, total):
+                with _state_lock:
+                    state["uploaded"] = uploaded
+                    state["total"] = total
+                    state["percent"] = (uploaded * 100 / total) if total else 0.0
+
             upload_task = asyncio.create_task(_run_blocking(
                 todus.upload_to_user,
                 owner_id=ADMIN_ID,
                 uploader_id=user_id,
                 local_path=local_path,
                 path="",
-                original_name=unique_name,   # ← SIN uuid, nombre limpio estable
+                original_name=unique_name,
                 host=active_host,
                 chunk_bytes=user_chunk,
+                progress_callback=_on_progress,
+                cancel_event=cancel_event,   # ── NUEVO ──
             ))
 
             start_time = time.time()
-            estimated_speed = 2 * 1024 * 1024
+            last_uploaded = 0
+            last_t = start_time
+            cancel_requested = False
 
+            # ── Bucle con progreso real + cancelación dura ──
             while not upload_task.done():
-                if cancel_event.is_set():
-                    upload_task.cancel()
+                if cancel_event.is_set() and not cancel_requested:
+                    cancel_requested = True
+                    try:
+                        await status_msg.edit_text(
+                            "🛑 Cancelando subida...\n"
+                            "_Esperando a que el servidor corte la conexión._")
+                    except Exception:
+                        pass
+                    # No cancelamos la task: el _guarded_cb lanzará
+                    # UploadCancelled en el próximo chunk leído.
+                    # Salimos del bucle de edición y esperamos abajo.
                     break
 
-                elapsed = time.time() - start_time
-                estimated_uploaded = min(file_size, int(elapsed * estimated_speed))
-                percent = estimated_uploaded * 100 / file_size if file_size else 0
+                with _state_lock:
+                    uploaded = state["uploaded"]
+                    total = state["total"] or file_size
+                    percent = state["percent"]
 
-                if percent > 95: percent = 95
+                now = time.time()
+                if now - last_t >= 1.0:
+                    state["speed"] = (uploaded - last_uploaded) / (now - last_t)
+                    last_uploaded = uploaded
+                    last_t = now
+                speed = state["speed"]
+
+                eta_txt = "—"
+                if speed > 1024:
+                    eta_txt = format_eta(max(0, total - uploaded) / speed)
 
                 try:
                     await status_msg.edit_text(
-                        f"⬆️ **Subiendo a ToDus...**\n"
+                        f"⬆️ Subiendo a ToDus...\n"
                         f"📄 `{original_name}`\n"
                         f"`{make_progress_bar(percent)}` {percent:.1f}%\n"
-                        f"📦 {format_size(estimated_uploaded)} / {format_size(file_size)}\n"
-                        f"🌐 Host: `{active_host}`\n"
-                        f"🚀 Subiendo...\n"
-                        f"⏳ ETA: Calculando..."
+                        f"📦 {format_size(uploaded)} / {format_size(file_size)}\n"
+                        f"🚀 {format_speed(speed)}\n"
+                        f"⏳ ETA: {eta_txt}\n"
+                        f"🌐 Host: `{active_host}`"
                     )
-                except: pass
+                except Exception:
+                    pass
 
                 await asyncio.sleep(2)
 
             result = await upload_task
+
+            # ── NUEVO: manejo de cancelación dura ──
+            if cancel_event.is_set():
+                try:
+                    await status_msg.edit_text("🛑 Subida cancelada.")
+                except Exception:
+                    pass
+                return
+
             retry = 0
             while (not result.success and retry < 2
                    and any(word in (result.error or "").lower()
@@ -200,7 +245,15 @@ async def process_and_upload(
                     owner_id=ADMIN_ID, uploader_id=user_id, local_path=local_path,
                     path="", original_name=unique_name, host=active_host,
                     chunk_bytes=user_chunk,
+                    progress_callback=_on_progress,
+                    cancel_event=cancel_event,   # ── NUEVO ──
                 )
+                if cancel_event.is_set():
+                    try:
+                        await status_msg.edit_text("🛑 Subida cancelada.")
+                    except Exception:
+                        pass
+                    return
 
             if result.success:
                 share = await _run_blocking(
@@ -225,17 +278,17 @@ async def process_and_upload(
 
                 resupload_count = (get_history_resupload_count(user_id, unique_name)
                                    if is_resupload else 0)
-                resupload_line = (f"🔄 **Resubidas:** {resupload_count}\n"
+                resupload_line = (f"🔄 Resubidas: {resupload_count}\n"
                                   if is_resupload else "")
                 caption = (
-                    f"✅ **{'RESUBIDA' if is_resupload else 'SUBIDA'} COMPLETADA**\n\n"
-                    f"📄 **Archivo:**\n`{original_name}`\n"
-                    f"📦 **Tamaño:** {format_size(real_size)}\n"
-                    f"🌐 **Host:** `{active_host}`\n"
-                    f"📁 **Ruta:** `{todus.bot_prefix}/tg_{user_id}/`\n"
-                    f"📊 **Cuota hoy:** {quota_text}\n"
+                    f"✅ {'RESUBIDA' if is_resupload else 'SUBIDA'} COMPLETADA\n\n"
+                    f"📄 Archivo:\n`{original_name}`\n"
+                    f"📦 Tamaño: {format_size(real_size)}\n"
+                    f"🌐 Host: `{active_host}`\n"
+                    f"📁 Ruta: `{todus.bot_prefix}/tg_{user_id}/`\n"
+                    f"📊 Cuota hoy: {quota_text}\n"
                     f"{resupload_line}\n"
-                    f"🔗 **Enlace:**\n{share.url}\n\n"
+                    f"🔗 Enlace:\n{share.url}\n\n"
                     f"_Copia local guardada — usa 🔄 Resubir si el archivo desaparece._"
                 )
                 await status_msg.edit_text(
@@ -246,7 +299,7 @@ async def process_and_upload(
                 await status_msg.edit_text(f"❌ Error al subir a ToDus: {result.error}")
 
     except asyncio.CancelledError:
-        try: await status_msg.edit_text("🛑 **Subida cancelada.**")
+        try: await status_msg.edit_text("🛑 Subida cancelada.")
         except: pass
     except Exception as e:
         try: await status_msg.edit_text(f"❌ Error: {str(e)}")

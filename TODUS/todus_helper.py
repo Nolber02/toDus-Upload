@@ -15,21 +15,31 @@ import mimetypes
 from dataclasses import dataclass
 from typing import Optional, Callable
 
+# ── Usar el clon parcheado (todusx) en lugar del original (todus) ──
 try:
-    from todus import S3Client
-    from todus.exceptions import ToDusError
+    from todusx import S3Client
+    from todusx.exceptions import ToDusError
 except ImportError:
     try:
-        from todus.client import S3Client
-        from todus.exceptions import ToDusError
+        from todusx.client import S3Client
+        from todusx.exceptions import ToDusError
     except ImportError:
-        raise ImportError("No se pudo importar S3Client. Asegúrate de tener 'todus-client' instalado.")
+        raise ImportError(
+            "No se pudo importar S3Client desde 'todusx'. "
+            "Ejecuta: python TODUS/clone_todusx.py"
+        )
 
 log = logging.getLogger(__name__)
 _INVALID_FILENAME_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 DEFAULT_STICKERS_URL = "https://stickers.todus.cu"
 DEFAULT_STREAM_URL = "https://s3.todus.cu/stream"
+
+
+# ─── Excepción de cancelación dura ───
+class UploadCancelled(Exception):
+    """Se lanza desde el progress_callback para abortar el PUT en curso."""
+    pass
 
 
 def _sanitize_filename(name: str, fallback: str = "archivo.bin") -> str:
@@ -118,6 +128,7 @@ class ToDusHelper:
         host: str = None,
         progress_callback: Callable[[int, int], None] = None,
         chunk_bytes: int = None,
+        cancel_event=None,      # ── NUEVO: threading.Event o None ──
     ) -> UploadResult:
         if not os.path.isfile(local_path):
             return UploadResult(success=False, error=f"Archivo local inexistente: {local_path}")
@@ -142,6 +153,16 @@ class ToDusHelper:
             self._s3_stickers.chunk_size = chunk_bytes
             self._s3_stream.chunk_size = chunk_bytes
 
+        # ── NUEVO: envolver progress_callback con comprobación de cancelación ──
+        if cancel_event is not None:
+            _user_cb = progress_callback
+            def _guarded_cb(uploaded, total):
+                if cancel_event.is_set():
+                    raise UploadCancelled("Subida cancelada por el usuario")
+                if _user_cb:
+                    _user_cb(uploaded, total)
+            progress_callback = _guarded_cb
+
         try:
             content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
             raw = client.put(
@@ -150,10 +171,18 @@ class ToDusHelper:
                 content_type=content_type,
                 filename=filename,
                 show_progress=False,
+                progress_callback=progress_callback,
             )
             if not raw.get("success", False):
                 return UploadResult(success=False, key=key, size=size,
                                     error=raw.get("error") or "Error desconocido en S3")
+        except UploadCancelled:
+            # Cancelación dura: el generador lanzó y requests cerró el socket.
+            try:
+                client.delete(key)
+            except Exception:
+                pass
+            return UploadResult(success=False, key=key, size=size, error="cancelado")
         except Exception as e:
             return UploadResult(success=False, key=key, size=size, error=str(e))
 
