@@ -8,12 +8,19 @@ según `self.default_host`. El comando /host alterna entre ambos y todo el bot
 Estructura de archivos (igual para ambos hosts):
     {root_prefix}/tg_{user_id}/{archivo}
 """
-import os
+
 import re
 import logging
 import mimetypes
 from dataclasses import dataclass
 from typing import Optional, Callable
+import os, sys
+
+# Asegura que el directorio padre (raíz del repo) esté en sys.path
+# para que `import TODUS.todusx` funcione aunque se ejecute desde TODUS/
+_parent = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _parent not in sys.path:
+    sys.path.insert(0, _parent)
 
 # ── Usar el clon parcheado (todusx) en lugar del original (todus) ──
 try:
