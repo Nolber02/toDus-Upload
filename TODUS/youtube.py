@@ -40,45 +40,20 @@ _COOKIE_FILE = None
 
 
 def _youtube_cookie_options():
-    """Prepara cookies desde Secrets y devuelve las opciones para yt-dlp.
-
-    Secrets compatibles:
-      - YOUTUBE_COOKIES_B64: contenido Netscape codificado en Base64.
-      - YOUTUBE_COOKIES: contenido Netscape en texto con saltos de línea.
-
-    También acepta YOUTUBE_COOKIES_FILE para una ruta local ya existente.
-    """
+    """Escribe el secreto YOUTUBE_COOKIES en un archivo Netscape privado."""
     global _COOKIE_FILE
 
-    existing_file = os.environ.get("YOUTUBE_COOKIES_FILE", "").strip()
-    if existing_file:
-        if not os.path.isfile(existing_file):
-            raise FileNotFoundError(
-                "YOUTUBE_COOKIES_FILE está configurada, pero el archivo no existe."
-            )
-        return {"cookiefile": existing_file}
-
-    cookies_b64 = os.environ.get("YOUTUBE_COOKIES_B64", "").strip()
     cookies_text = os.environ.get("YOUTUBE_COOKIES", "")
+    if not cookies_text.strip():
+        raise RuntimeError(
+            "Falta el secreto YOUTUBE_COOKIES en el entorno del bot."
+        )
 
-    if cookies_b64:
-        try:
-            cookies_data = base64.b64decode(
-                cookies_b64,
-                validate=True,
-            )
-        except Exception as error:
-            raise ValueError(
-                "YOUTUBE_COOKIES_B64 no contiene Base64 válido."
-            ) from error
-    elif cookies_text.strip():
-        cookies_data = cookies_text.encode("utf-8")
-    else:
-        return {}
+    # Algunos paneles guardan los saltos como los dos caracteres \ y n.
+    if "\n" not in cookies_text and "\\n" in cookies_text:
+        cookies_text = cookies_text.replace("\\n", "\n")
 
     with _COOKIE_LOCK:
-        # El archivo se crea una sola vez por proceso. No se imprime ni se
-        # incluye el contenido de las cookies en mensajes de error.
         if _COOKIE_FILE and os.path.isfile(_COOKIE_FILE):
             return {"cookiefile": _COOKIE_FILE}
 
@@ -86,9 +61,9 @@ def _youtube_cookie_options():
         os.makedirs(cookie_dir, mode=0o700, exist_ok=True)
 
         cookie_file = os.path.join(cookie_dir, "youtube-cookies.txt")
+        cookie_data = cookies_text.encode("utf-8")
 
-        # Añade la cabecera esperada si el secreto no la incluye.
-        first_line = cookies_data.splitlines()[:1]
+        first_line = cookie_data.splitlines()[:1]
         has_header = bool(
             first_line
             and first_line[0].lstrip().startswith(
@@ -96,17 +71,12 @@ def _youtube_cookie_options():
             )
         )
         if not has_header:
-            cookies_data = b"# Netscape HTTP Cookie File\n" + cookies_data
+            cookie_data = b"# Netscape HTTP Cookie File\n" + cookie_data
 
-        try:
-            with open(cookie_file, "wb") as file:
-                file.write(cookies_data)
-            os.chmod(cookie_file, 0o600)
-        except OSError as error:
-            raise RuntimeError(
-                "No se pudo crear el archivo temporal de cookies de YouTube."
-            ) from error
+        with open(cookie_file, "wb") as file:
+            file.write(cookie_data)
 
+        os.chmod(cookie_file, 0o600)
         _COOKIE_FILE = cookie_file
         return {"cookiefile": cookie_file}
 
