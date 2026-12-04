@@ -132,6 +132,13 @@ def register_callbacks(app):
                 show_alert=True)
             return
 
+        # ─── Selección de calidad de YouTube ───
+        if data.startswith("ytq:") or data.startswith("ytcancel:"):
+            from youtube import handle_youtube_callback
+
+            await handle_youtube_callback(client, callback)
+            return
+
         # ─── Cuota ───
         if data == "cuota":
             used, admin_flag = get_user_quota(user_id)
