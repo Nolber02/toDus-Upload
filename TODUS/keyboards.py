@@ -58,3 +58,24 @@ def get_delete_confirm_keyboard(history_id: int):
         [InlineKeyboardButton("✅ Sí, eliminar", callback_data=f"delc_{history_id}"),
          InlineKeyboardButton("❌ Cancelar", callback_data="del_close")],
     ])
+
+
+def get_youtube_quality_keyboard(token: str, options: list):
+    rows = []
+
+    for index, option in enumerate(options):
+        rows.append([
+            InlineKeyboardButton(
+                option["label"],
+                callback_data=f"ytq:{token}:{index}",
+            )
+        ])
+
+    rows.append([
+        InlineKeyboardButton(
+            "❌ Cancelar",
+            callback_data=f"ytcancel:{token}",
+        )
+    ])
+
+    return InlineKeyboardMarkup(rows)
