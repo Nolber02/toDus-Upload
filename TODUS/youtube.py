@@ -48,7 +48,6 @@ def _youtube_cookie_options():
             "Falta el secreto YOUTUBE_COOKIES en el entorno del bot."
         )
 
-    # Algunos paneles guardan los saltos de línea como los caracteres \ y n.
     if "\n" not in cookies_text and "\\n" in cookies_text:
         cookies_text = cookies_text.replace("\\n", "\n")
 
@@ -78,7 +77,6 @@ def _youtube_cookie_options():
         try:
             os.chmod(cookie_file, 0o600)
         except OSError:
-            # Algunos sistemas no admiten permisos POSIX.
             pass
 
         _COOKIE_FILE = cookie_file
@@ -86,7 +84,7 @@ def _youtube_cookie_options():
 
 
 def _estimate_format_size(fmt, duration, audio_bitrate=0):
-    """Estima tamaño total del formato, incluido audio si está separado."""
+    """Estima el tamaño completo de un formato."""
     size = fmt.get("filesize") or fmt.get("filesize_approx")
 
     if not size:
@@ -99,79 +97,127 @@ def _estimate_format_size(fmt, duration, audio_bitrate=0):
         and audio_bitrate
         and duration
     ):
-        size = (size or 0) + int(
-            duration * audio_bitrate * 1000 / 8
-        )
+        size = (size or 0) + int(duration * audio_bitrate * 1000 / 8)
 
     return int(size or 0)
 
 
+def _is_downloadable_format(fmt):
+    """Descarta formatos que yt-dlp no puede descargar."""
+    if not fmt.get("format_id"):
+        return False
+    if fmt.get("protocol") in ("mhtml", "m3u8_native"):
+        return True
+    return bool(fmt.get("url"))
+
+
 def _build_quality_options(info):
-    """Crea una opción por resolución de video disponible."""
+    """
+    Genera una opción por resolución disponible.
+    Incluye formatos con audio y formatos separados.
+    """
     formats = info.get("formats") or []
     duration = info.get("duration") or 0
 
-    audio_formats = [
+    usable_formats = [
         fmt for fmt in formats
+        if _is_downloadable_format(fmt)
+    ]
+
+    audio_formats = [
+        fmt for fmt in usable_formats
         if fmt.get("acodec") not in (None, "none")
         and fmt.get("vcodec") in (None, "none")
     ]
+
     best_audio = max(
         audio_formats,
-        key=lambda fmt: fmt.get("abr") or fmt.get("tbr") or 0,
+        key=lambda fmt: (
+            fmt.get("abr") or fmt.get("tbr") or 0,
+            fmt.get("format_id") or "",
+        ),
         default={},
     )
+
     audio_bitrate = (
         best_audio.get("abr")
         or best_audio.get("tbr")
         or 0
     )
 
-    # Conserva el formato de mayor bitrate disponible en cada resolución.
     by_height = {}
-    for fmt in formats:
+
+    for fmt in usable_formats:
         if fmt.get("vcodec") in (None, "none"):
             continue
 
         height = fmt.get("height")
-        if not height or not fmt.get("format_id"):
+        if not height:
             continue
+
+        format_id = fmt.get("format_id")
+        if not format_id:
+            continue
+
+        acodec = fmt.get("acodec")
+        has_audio = acodec not in (None, "none")
 
         current = by_height.get(height)
         current_score = (
             current.get("tbr") or 0,
             current.get("acodec") not in (None, "none"),
-        ) if current else (-1, False)
+            current.get("height") or 0,
+        ) if current else (-1, False, -1)
+
         score = (
             fmt.get("tbr") or 0,
-            fmt.get("acodec") not in (None, "none"),
+            has_audio,
+            height,
         )
 
         if current is None or score > current_score:
             by_height[height] = fmt
 
     options = []
+
     for height in sorted(by_height, reverse=True):
         fmt = by_height[height]
+        format_id = fmt["format_id"]
 
-        # Intenta primero la resolución exacta. Si ya no está disponible,
-        # permite una resolución menor y finalmente cualquier formato válido.
-        selector = (
-            f"bestvideo[height={height}]+bestaudio/"
-            f"best[height={height}]/"
-            f"bestvideo[height<={height}]+bestaudio/"
-            f"best[height<={height}]/best"
-        )
+        has_audio = fmt.get("acodec") not in (None, "none")
+
+        if has_audio:
+            # Formato progresivo: video y audio incluidos.
+            selector = (
+                f"{format_id}/"
+                f"best[height={height}][acodec!=none][vcodec!=none]/"
+                f"best[height<={height}][acodec!=none][vcodec!=none]/"
+                f"best[height<={height}]/best"
+            )
+        else:
+            # Formato separado: vídeo por ID + mejor audio disponible.
+            # yt-dlp realiza la combinación mediante FFmpeg.
+            selector = (
+                f"{format_id}+bestaudio/"
+                f"bestvideo[height={height}]+bestaudio/"
+                f"bestvideo[height<={height}]+bestaudio/"
+                f"best[height={height}]/"
+                f"best[height<={height}]/"
+                f"best"
+            )
 
         size = _estimate_format_size(
             fmt,
             duration,
-            audio_bitrate=audio_bitrate,
+            audio_bitrate=0 if has_audio else audio_bitrate,
         )
+
         size_text = f"~{format_size(size)}" if size else "tamaño n/d"
 
         options.append({
             "height": height,
+            "format_id": format_id,
+            "has_audio": has_audio,
             "selector": selector,
             "label": f"{height}p · {size_text}",
         })
@@ -179,7 +225,9 @@ def _build_quality_options(info):
     if not options:
         options.append({
             "height": None,
-            "selector": "bestvideo+bestaudio/best",
+            "format_id": None,
+            "has_audio": False,
+            "selector": "bv*+ba/b",
             "label": "Mejor disponible · tamaño n/d",
         })
 
@@ -187,7 +235,6 @@ def _build_quality_options(info):
 
 
 def _purge_expired_selections():
-    """Elimina selecciones viejas para limitar el uso de memoria."""
     now = time.time()
     expired = [
         token
@@ -209,8 +256,26 @@ def _extract_url(text):
     return value
 
 
+def _get_extract_options():
+    """Opciones robustas para extraer los metadatos y formatos."""
+    return {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "socket_timeout": 30,
+        "retries": 5,
+        "fragment_retries": 5,
+        "extract_retries": 3,
+        "ignoreerrors": False,
+        "http_headers": YOUTUBE_HEADERS,
+        "format": "bv*+ba/b",
+        **_youtube_cookie_options(),
+    }
+
+
 async def begin_youtube_selection(client, message, text):
-    """Consulta los formatos y muestra la botonera de calidades."""
+    """Consulta formatos y muestra una botonera de todas las resoluciones."""
     url = _extract_url(text)
     if not url:
         await message.reply_text("❌ Uso: `/yt <URL de YouTube>`")
@@ -222,23 +287,20 @@ async def begin_youtube_selection(client, message, text):
 
     try:
         def _extract_info():
-            options = {
-                "quiet": True,
-                "no_warnings": True,
-                "noplaylist": True,
-                "skip_download": True,
-                "http_headers": YOUTUBE_HEADERS,
-                **_youtube_cookie_options(),
-            }
-            with yt_dlp.YoutubeDL(options) as ydl:
+            with yt_dlp.YoutubeDL(_get_extract_options()) as ydl:
                 return ydl.extract_info(url, download=False)
 
         info = await _run_blocking(_extract_info)
+
+        if not info:
+            raise RuntimeError("No se pudo obtener información del video")
+
         title = (info.get("title") or "").strip() or "Video de YouTube"
         quality_options = _build_quality_options(info)
 
         _purge_expired_selections()
         token = uuid.uuid4().hex[:12]
+
         YOUTUBE_SELECTIONS[token] = {
             "user_id": message.from_user.id,
             "url": url,
@@ -252,7 +314,7 @@ async def begin_youtube_selection(client, message, text):
         await status_msg.edit_text(
             f"🎬 **Elige la calidad**\n"
             f"📄 `{title[:150]}`\n\n"
-            "El tamaño indicado es aproximado.",
+            "Los tamaños son aproximados.",
             reply_markup=get_youtube_quality_keyboard(
                 token,
                 quality_options,
@@ -262,7 +324,9 @@ async def begin_youtube_selection(client, message, text):
     except Exception as error:
         try:
             await status_msg.edit_text(
-                f"❌ Error al consultar YouTube: {error}"
+                "❌ Error al consultar YouTube:\n"
+                f"`{error}`\n\n"
+                "Actualiza yt-dlp y verifica YOUTUBE_COOKIES."
             )
         except Exception:
             pass
@@ -323,6 +387,7 @@ async def handle_youtube_callback(client, callback):
         return
 
     options = selection["options"]
+
     if option_index < 0 or option_index >= len(options):
         await callback.answer("Calidad inválida.", show_alert=True)
         return
@@ -334,7 +399,6 @@ async def handle_youtube_callback(client, callback):
         )
         return
 
-    # Consume la selección para que el mismo botón no inicie dos descargas.
     YOUTUBE_SELECTIONS.pop(token, None)
 
     selected = options[option_index]
@@ -363,6 +427,7 @@ async def handle_youtube_callback(client, callback):
 
     cancel_id = uuid.uuid4().hex[:8]
     cancel_event = _registrar_cancelacion(cancel_id)
+
     safe_title = encode_filename(f"{title}.mp4")
     tmp_path = os.path.join(
         TEMP_DIR,
@@ -389,6 +454,7 @@ async def handle_youtube_callback(client, callback):
         sem = _get_download_sem_for(user_id)
 
         dl_job = _download_register(user_id, safe_title)
+
         if dl_job in DOWNLOAD_PENDING:
             DOWNLOAD_PENDING[dl_job]["status"] = "pending"
 
@@ -415,9 +481,8 @@ async def handle_youtube_callback(client, callback):
             build_text_pending=_build_pending,
             build_text_next=_build_next,
             pos_fn=_download_position,
-            job_status_fn=lambda jid: (
-                DOWNLOAD_PENDING.get(jid, {}).get("status")
-            ),
+            job_status_fn=lambda jid:
+                DOWNLOAD_PENDING.get(jid, {}).get("status"),
             get_status_trigger="downloading",
         ))
 
@@ -453,8 +518,8 @@ async def handle_youtube_callback(client, callback):
             now = time.time()
             if now - last_update[0] < 1.2:
                 return
-            last_update[0] = now
 
+            last_update[0] = now
             downloaded = data.get("downloaded_bytes") or 0
             total = (
                 data.get("total_bytes")
@@ -500,8 +565,6 @@ async def handle_youtube_callback(client, callback):
                 pass
 
         def _postprocessor_hook(data):
-            # yt-dlp no proporciona porcentaje de progreso de FFmpeg mediante
-            # este hook; solo informa el estado del postprocesador.
             now = time.time()
             if now - last_ffmpeg_update[0] < 1.0:
                 return
@@ -520,6 +583,14 @@ async def handle_youtube_callback(client, callback):
         def _download_video():
             download_options = {
                 "format": selected["selector"],
+                "format_sort": [
+                    "res",
+                    "fps",
+                    "br",
+                    "codec",
+                    "hdr",
+                    "audio",
+                ],
                 "outtmpl": {"default": tmp_path},
                 "merge_output_format": "mp4",
                 "ffmpeg_location": ffmpeg_dir,
@@ -528,6 +599,10 @@ async def handle_youtube_callback(client, callback):
                 "continuedl": False,
                 "quiet": True,
                 "no_warnings": True,
+                "socket_timeout": 30,
+                "retries": 5,
+                "fragment_retries": 5,
+                "extract_retries": 3,
                 "http_headers": YOUTUBE_HEADERS,
                 "progress_hooks": [_progress_hook],
                 "postprocessor_hooks": [_postprocessor_hook],
@@ -561,6 +636,7 @@ async def handle_youtube_callback(client, callback):
             raise IOError("yt-dlp no generó un archivo válido")
 
         await status_msg.delete()
+
         await process_and_upload(
             client,
             source_message,
@@ -571,6 +647,7 @@ async def handle_youtube_callback(client, callback):
 
     except asyncio.CancelledError:
         _eliminar_archivo_seguro(tmp_path)
+
         try:
             await status_msg.edit_text("🛑 **Descarga cancelada.**")
         except Exception:
@@ -578,6 +655,7 @@ async def handle_youtube_callback(client, callback):
 
     except Exception as error:
         _eliminar_archivo_seguro(tmp_path)
+
         try:
             await status_msg.edit_text(f"❌ Error YouTube: {error}")
         except Exception:
