@@ -31,7 +31,10 @@ def get_file_keyboard(url: str, key: str):
 
 def get_cancel_keyboard(cancel_id: str):
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("❌ Cancelar", callback_data=f"x_{cancel_id}")]
+        [InlineKeyboardButton(
+            "🛑 Cancelar subida",
+            callback_data=f"x_{cancel_id}",
+        )]
     ])
 
 
