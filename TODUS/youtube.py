@@ -257,16 +257,16 @@ def _extract_url(text):
 
 
 def _get_extract_options():
-    """Opciones para consultar los metadatos y formatos de YouTube."""
+    """Consulta metadatos y formatos sin seleccionar un formato de descarga."""
     return {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
         "skip_download": True,
+        "listformats": True,  # evita la selección automática durante la consulta
         "socket_timeout": 30,
         "retries": 5,
         "extract_retries": 3,
-        # No fijar "format" durante la consulta de calidades.
         **_youtube_cookie_options(),
     }
 
