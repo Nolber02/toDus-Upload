@@ -338,16 +338,19 @@ async def handle_youtube_callback(client, callback):
 
         loop = asyncio.get_running_loop()
         last_update = [0.0]
+        last_ffmpeg_update = [0.0]
 
         async def _show_progress(downloaded, total, speed, eta):
             percent = downloaded * 100 / total if total else 0
+            total_text = format_size(total) if total else "desconocido"
+
             try:
                 await status_msg.edit_text(
-                    f"🎬 **Descargando YouTube...**\n"
+                    "🎬 **Descargando YouTube...**\n"
                     f"📄 `{safe_title}`\n"
                     f"🎚️ Calidad: **{selected['label']}**\n"
                     f"`{make_progress_bar(percent)}` {percent:.1f}%\n"
-                    f"📦 {format_size(downloaded)} / {format_size(total)}\n"
+                    f"📦 {format_size(downloaded)} / {total_text}\n"
                     f"🚀 {format_speed(speed)}\n"
                     f"⏳ ETA: {format_eta(eta)}",
                     reply_markup=get_cancel_keyboard(cancel_id),
@@ -382,6 +385,52 @@ async def handle_youtube_callback(client, callback):
                 )
             )
 
+        async def _show_ffmpeg_stage(stage):
+            try:
+                if stage == "started":
+                    text = (
+                        "🛠️ **FFmpeg: uniendo audio y video...**\n"
+                        f"📄 `{safe_title}`\n"
+                        f"🎚️ Calidad: **{selected['label']}**\n"
+                        "⏳ Esta fase puede tardar un poco."
+                    )
+                elif stage == "processing":
+                    text = (
+                        "🛠️ **FFmpeg: procesando el video...**\n"
+                        f"📄 `{safe_title}`\n"
+                        f"🎚️ Calidad: **{selected['label']}**"
+                    )
+                else:
+                    text = (
+                        "✅ **FFmpeg terminó el procesamiento.**\n"
+                        f"📄 `{safe_title}`\n"
+                        "📤 Preparando la subida..."
+                    )
+
+                await status_msg.edit_text(
+                    text,
+                    reply_markup=get_cancel_keyboard(cancel_id),
+                )
+            except Exception:
+                pass
+
+        def _postprocessor_hook(data):
+            # Los hooks de yt-dlp se ejecutan en el hilo de descarga.
+            now = time.time()
+            if now - last_ffmpeg_update[0] < 1.0:
+                return
+            last_ffmpeg_update[0] = now
+
+            status = data.get("status")
+            if status not in ("started", "processing", "finished"):
+                return
+
+            loop.call_soon_threadsafe(
+                lambda current_status=status: asyncio.create_task(
+                    _show_ffmpeg_stage(current_status)
+                )
+            )
+
         def _download_video():
             download_options = {
                 "format": selected["selector"],
@@ -395,7 +444,9 @@ async def handle_youtube_callback(client, callback):
                 "no_warnings": True,
                 "http_headers": YOUTUBE_HEADERS,
                 "progress_hooks": [_progress_hook],
+                "postprocessor_hooks": [_postprocessor_hook],
             }
+
             with yt_dlp.YoutubeDL(download_options) as ydl:
                 ydl.download([url])
 
