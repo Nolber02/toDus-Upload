@@ -1,6 +1,8 @@
 """Selección de calidad y descarga de YouTube mediante yt-dlp."""
 import asyncio
+import base64
 import os
+import threading
 import time
 import uuid
 
@@ -33,6 +35,80 @@ from utils import (
 
 
 _SELECTION_TTL_SECONDS = 30 * 60
+_COOKIE_LOCK = threading.Lock()
+_COOKIE_FILE = None
+
+
+def _youtube_cookie_options():
+    """Prepara cookies desde Secrets y devuelve las opciones para yt-dlp.
+
+    Secrets compatibles:
+      - YOUTUBE_COOKIES_B64: contenido Netscape codificado en Base64.
+      - YOUTUBE_COOKIES: contenido Netscape en texto con saltos de línea.
+
+    También acepta YOUTUBE_COOKIES_FILE para una ruta local ya existente.
+    """
+    global _COOKIE_FILE
+
+    existing_file = os.environ.get("YOUTUBE_COOKIES_FILE", "").strip()
+    if existing_file:
+        if not os.path.isfile(existing_file):
+            raise FileNotFoundError(
+                "YOUTUBE_COOKIES_FILE está configurada, pero el archivo no existe."
+            )
+        return {"cookiefile": existing_file}
+
+    cookies_b64 = os.environ.get("YOUTUBE_COOKIES_B64", "").strip()
+    cookies_text = os.environ.get("YOUTUBE_COOKIES", "")
+
+    if cookies_b64:
+        try:
+            cookies_data = base64.b64decode(
+                cookies_b64,
+                validate=True,
+            )
+        except Exception as error:
+            raise ValueError(
+                "YOUTUBE_COOKIES_B64 no contiene Base64 válido."
+            ) from error
+    elif cookies_text.strip():
+        cookies_data = cookies_text.encode("utf-8")
+    else:
+        return {}
+
+    with _COOKIE_LOCK:
+        # El archivo se crea una sola vez por proceso. No se imprime ni se
+        # incluye el contenido de las cookies en mensajes de error.
+        if _COOKIE_FILE and os.path.isfile(_COOKIE_FILE):
+            return {"cookiefile": _COOKIE_FILE}
+
+        cookie_dir = os.path.join(TEMP_DIR, "private")
+        os.makedirs(cookie_dir, mode=0o700, exist_ok=True)
+
+        cookie_file = os.path.join(cookie_dir, "youtube-cookies.txt")
+
+        # Añade la cabecera esperada si el secreto no la incluye.
+        first_line = cookies_data.splitlines()[:1]
+        has_header = bool(
+            first_line
+            and first_line[0].lstrip().startswith(
+                (b"# Netscape HTTP Cookie File", b"# HTTP Cookie File")
+            )
+        )
+        if not has_header:
+            cookies_data = b"# Netscape HTTP Cookie File\n" + cookies_data
+
+        try:
+            with open(cookie_file, "wb") as file:
+                file.write(cookies_data)
+            os.chmod(cookie_file, 0o600)
+        except OSError as error:
+            raise RuntimeError(
+                "No se pudo crear el archivo temporal de cookies de YouTube."
+            ) from error
+
+        _COOKIE_FILE = cookie_file
+        return {"cookiefile": cookie_file}
 
 
 def _estimate_format_size(fmt, duration, audio_bitrate=0):
@@ -152,7 +228,13 @@ def _extract_url(text):
 async def begin_youtube_selection(client, message, text):
     """Analiza el video y muestra el teclado de calidades."""
     url = _extract_url(text)
-    status_msg = await message.reply_text("🔎 **Consultando calidades de YouTube...**")
+    if not url:
+        await message.reply_text("❌ Uso: `/yt <URL de YouTube>`")
+        return
+
+    status_msg = await message.reply_text(
+        "🔎 **Consultando calidades de YouTube...**"
+    )
 
     try:
         def _extract_info():
@@ -162,6 +244,7 @@ async def begin_youtube_selection(client, message, text):
                 "noplaylist": True,
                 "skip_download": True,
                 "http_headers": YOUTUBE_HEADERS,
+                **_youtube_cookie_options(),
             }
             with yt_dlp.YoutubeDL(options) as ydl:
                 return ydl.extract_info(url, download=False)
@@ -191,7 +274,9 @@ async def begin_youtube_selection(client, message, text):
 
     except Exception as error:
         try:
-            await status_msg.edit_text(f"❌ Error al consultar YouTube: {error}")
+            await status_msg.edit_text(
+                f"❌ Error al consultar YouTube: {error}"
+            )
         except Exception:
             pass
 
@@ -445,6 +530,7 @@ async def handle_youtube_callback(client, callback):
                 "http_headers": YOUTUBE_HEADERS,
                 "progress_hooks": [_progress_hook],
                 "postprocessor_hooks": [_postprocessor_hook],
+                **_youtube_cookie_options(),
             }
 
             with yt_dlp.YoutubeDL(download_options) as ydl:
