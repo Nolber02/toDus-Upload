@@ -256,22 +256,20 @@ def _extract_url(text):
     return value
 
 
-def _get_extract_options():
-    """Opciones robustas para extraer los metadatos y formatos."""
-    return {
+def _extract_info():
+    options = {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
         "skip_download": True,
         "socket_timeout": 30,
         "retries": 5,
-        "fragment_retries": 5,
         "extract_retries": 3,
-        "ignoreerrors": False,
-        "http_headers": YOUTUBE_HEADERS,
-        "format": "bv*+ba/b",
+        # No añadas "format" aquí.
         **_youtube_cookie_options(),
     }
+    with yt_dlp.YoutubeDL(options) as ydl:
+        return ydl.extract_info(url, download=False)
 
 
 async def begin_youtube_selection(client, message, text):
