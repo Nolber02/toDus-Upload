@@ -58,12 +58,17 @@ class _EditableStatus:
             return await self.message.edit_text(text, **kwargs)
         except Exception as error:
             reason = str(error).lower()
-            if not any(marker in reason for marker in (
+            missing_message_markers = (
                 "message to edit not found",
                 "message_id_invalid",
                 "messageidinvalid",
                 "message to be edited not found",
                 "message was deleted",
+            )
+
+            if not any(
+                marker in reason
+                for marker in missing_message_markers
             ):
                 raise
 
