@@ -256,8 +256,9 @@ def _extract_url(text):
     return value
 
 
-def _extract_info():
-    options = {
+def _get_extract_options():
+    """Opciones para consultar los metadatos y formatos de YouTube."""
+    return {
         "quiet": True,
         "no_warnings": True,
         "noplaylist": True,
@@ -265,12 +266,9 @@ def _extract_info():
         "socket_timeout": 30,
         "retries": 5,
         "extract_retries": 3,
-        # No añadas "format" aquí.
+        # No fijar "format" durante la consulta de calidades.
         **_youtube_cookie_options(),
     }
-    with yt_dlp.YoutubeDL(options) as ydl:
-        return ydl.extract_info(url, download=False)
-
 
 async def begin_youtube_selection(client, message, text):
     """Consulta formatos y muestra una botonera de todas las resoluciones."""
